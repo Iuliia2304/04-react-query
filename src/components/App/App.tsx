@@ -1,14 +1,15 @@
 import { useState, useEffect } from 'react';
 import toast, { Toaster } from 'react-hot-toast';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, keepPreviousData } from '@tanstack/react-query';
 
 import SearchBar from '../SearchBar/SearchBar';
 import MovieGrid from '../MovieGrid/MovieGrid';
 import Loader from '../Loader/Loader';
 import ErrorMessage from '../ErrorMessage/ErrorMessage';
 import MovieModal from '../MovieModal/MovieModal';
-import ReactPagination from '../ReactPaginate/ReactPaginate';
-import { fetchMovies } from '../../services/movieService';
+import Pagination from '../ReactPaginate/ReactPaginate'; 
+
+import { fetchMovies, type MoviesResponse } from '../../services/movieService';
 import type { Movie } from '../../types/movie';
 import styles from './App.module.css';
 
@@ -17,24 +18,20 @@ const App = () => {
   const [page, setPage] = useState(1);
   const [selectedMovie, setSelectedMovie] = useState<Movie | null>(null);
 
-  const { data, isLoading, isError } = useQuery({
+  const { data, isLoading, isError, isFetching, isSuccess } = useQuery<MoviesResponse>({
     queryKey: ['movies', query, page],
     queryFn: () => fetchMovies({ query, page }),
     enabled: !!query,
-    placeholderData: (prev) => prev,
+    placeholderData: keepPreviousData,
   });
 
   const results = data?.results ?? [];
 
-  // useEffect(() => {
-  //   console.log('API response:', data);
-  // }, [data]);
-
   useEffect(() => {
-    if (!isLoading && !isError && results.length === 0 && query) {
+    if (isSuccess && results.length === 0 && query) {
       toast.error('No movies found for your request.');
     }
-  }, [results.length, isLoading, isError, query]);
+  }, [isSuccess, results.length, query]);
 
   const handleSearch = (searchQuery: string) => {
     if (!searchQuery.trim()) {
@@ -50,25 +47,25 @@ const App = () => {
       <SearchBar onSubmit={handleSearch} />
 
       {data?.total_pages && data.total_pages > 1 && (
-        <ReactPagination
-          totalPages={data.total_pages}
-          currentPage={page}
-          onPageChange={setPage}
+        <Pagination
+          pageCount={data.total_pages}
+          pageRangeDisplayed={5}
+          marginPagesDisplayed={1}
+          onPageChange={(event: { selected: number }) => setPage(event.selected + 1)}
+          forcePage={page - 1}
         />
       )}
 
-      {isLoading && <Loader />}
+      {(isLoading || isFetching) && <Loader />}
       {isError && <ErrorMessage />}
 
-      {!isLoading && !isError && results.length > 0 && (
+      {isSuccess && results.length > 0 && (
         <MovieGrid movies={results} onSelect={setSelectedMovie} />
       )}
 
+
       {selectedMovie && (
-        <MovieModal
-          movie={selectedMovie}
-          onClose={() => setSelectedMovie(null)}
-        />
+        <MovieModal movie={selectedMovie} onClose={() => setSelectedMovie(null)} />
       )}
 
       <Toaster position="top-center" />
@@ -77,3 +74,4 @@ const App = () => {
 };
 
 export default App;
+
